@@ -1,0 +1,44 @@
+name: Etkinlik taraması
+
+on:
+  schedule:
+    - cron: "7 * * * *"   # her saat (UTC), saat başı yoğunluğundan kaçınmak için 7. dakikada
+  workflow_dispatch:        # Actions sekmesinden elle çalıştırma
+
+concurrency:
+  group: tarama
+  cancel-in-progress: false
+
+jobs:
+  tara:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      # Veritabanı (abone + görülen etkinlikler) çalışmalar arasında önbellekte saklanır
+      - name: Veritabanını geri yükle
+        uses: actions/cache/restore@v4
+        with:
+          path: bot.db
+          key: botdb-${{ github.run_id }}
+          restore-keys: botdb-
+
+      - name: Tara ve bildir
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: python bot.py --once
+
+      - name: Veritabanını kaydet
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: bot.db
+          key: botdb-${{ github.run_id }}-${{ github.run_attempt }}
